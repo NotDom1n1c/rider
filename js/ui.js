@@ -77,14 +77,42 @@ window.RIDER = window.RIDER || {};
         <div class="modal-wrap" id="modal-wrap"></div>
       `;
       // input
+      // touch / mouse: left third = brake (frontflip in the air), the rest = gas (backflip)
       const tap = $('#tap-layer');
-      const down = (e) => { e.preventDefault(); R.Audio.resume(); if (!this.paused) R.Game.setHold(true); };
-      const up = (e) => { e.preventDefault(); R.Game.setHold(false); };
+      const ptrs = new Map();
+      const keys = { gas: false, brake: false };
+      const apply = () => {
+        let gas = keys.gas, brake = keys.brake;
+        for (const k of ptrs.values()) { if (k === 'brake') brake = true; else gas = true; }
+        R.Game.setHold(gas && !this.paused);
+        R.Game.setBrake(brake && !this.paused);
+        tap.classList.toggle('braking', brake);
+      };
+      const down = (e) => {
+        e.preventDefault(); R.Audio.resume();
+        const r = tap.getBoundingClientRect();
+        ptrs.set(e.pointerId, (e.clientX - r.left) < r.width * 0.33 ? 'brake' : 'gas');
+        try { tap.setPointerCapture(e.pointerId); } catch (_) {}
+        apply();
+      };
+      const up = (e) => { e.preventDefault(); ptrs.delete(e.pointerId); apply(); };
       tap.addEventListener('pointerdown', down);
       tap.addEventListener('pointerup', up);
       tap.addEventListener('pointercancel', up);
-      window.addEventListener('keydown', (e) => { if (e.code === 'Space' && this.current === 'play' && !this.paused) { e.preventDefault(); R.Game.setHold(true); } });
-      window.addEventListener('keyup', (e) => { if (e.code === 'Space') R.Game.setHold(false); });
+      tap.addEventListener('contextmenu', (e) => e.preventDefault());
+      const GAS = ['Space', 'ArrowUp', 'ArrowRight', 'KeyW', 'KeyD'], BRAKE = ['ArrowLeft', 'ArrowDown', 'KeyA', 'KeyS'];
+      window.addEventListener('keydown', (e) => {
+        if (this.current !== 'play' || this.paused) return;
+        if (GAS.includes(e.code)) { e.preventDefault(); keys.gas = true; apply(); }
+        else if (BRAKE.includes(e.code)) { e.preventDefault(); keys.brake = true; apply(); }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (GAS.includes(e.code)) keys.gas = false;
+        else if (BRAKE.includes(e.code)) keys.brake = false;
+        else return;
+        apply();
+      });
+      window.addEventListener('blur', () => { ptrs.clear(); keys.gas = keys.brake = false; apply(); });
       $('#btn-pause').addEventListener('click', () => this.pauseGame());
     },
 
@@ -174,7 +202,7 @@ window.RIDER = window.RIDER || {};
 
     pauseGame() {
       if (this.current !== 'play') return;
-      this.paused = true; R.Game.running = false; R.Game.setHold(false);
+      this.paused = true; R.Game.running = false; R.Game.setHold(false); R.Game.setBrake(false);
       R.Audio.click();
       this.modal(`
         <h2>Paused</h2>

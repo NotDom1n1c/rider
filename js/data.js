@@ -125,7 +125,7 @@ window.RIDER = window.RIDER || {};
       const gt = goalTypes[i % 3];
       let goal, label;
       if (gt === 'distance') { const t = 300 + i * 120; goal = { type: 'distance', target: t }; label = `Reach ${t} m`; }
-      else if (gt === 'flips') { const t = 2 + Math.floor(i / 2); goal = { type: 'flips', target: t }; label = `Do ${t} flips`; }
+      else if (gt === 'flips') { const t = 2 + Math.floor(i / 2.6); goal = { type: 'flips', target: t }; label = `Do ${t} flips`; }
       else { const t = 5 + i * 3; goal = { type: 'coins', target: t }; label = `Collect ${t} coins`; }
       L.push({
         id: 'lvl' + n,
