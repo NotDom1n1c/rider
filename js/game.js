@@ -13,6 +13,7 @@ window.RIDER = window.RIDER || {};
   const G0 = 900;                 // gravity px/s^2
   const K_SPRING = 105, C_DAMP = 10.5, TRAVEL = 10;
   const PXM = 10;
+  const GHOST_EVERY = 3;          // ghost keeps one pose every 3 fixed steps (20 per second)
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function norm(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
@@ -87,7 +88,7 @@ window.RIDER = window.RIDER || {};
         spin: 12.5 * st.flip
       };
       this.world = new R.World({
-        seed: this.level ? this.level.seed : (Math.random() * 1e9 | 0),
+        seed: this.level ? this.level.seed : (this.opts.seed != null ? this.opts.seed : (Math.random() * 1e9 | 0)),
         baseY: 0, difficulty: this.level ? this.level.difficulty : 1.0, phys
       });
       this.car = this.makeCar(bd, phys, 0);
@@ -99,6 +100,8 @@ window.RIDER = window.RIDER || {};
         landStreak: 0, maxCombo: 0, hugeJumps: 0, alive: true, goalDone: false, zone: 0
       };
       this.particles = []; this.floats = []; this.pops = []; this.trail = [];
+      // ghost: recorded pose every GHOST_EVERY steps; the old best run plays back as a see-through car
+      this.rec = []; this.stepN = 0; this.ghost = this.opts.ghost || null;
       this.holding = false; this.braking = false;
       this._finishing = false;
       this.startCountdown = 150;
@@ -184,6 +187,10 @@ window.RIDER = window.RIDER || {};
         this.afterPhysics(zone);
       } else {
         this.deadStep();
+      }
+      if (!this.attract) {
+        if (this.stepN % GHOST_EVERY === 0 && this.rec.length < 24000) this.rec.push(Math.round(c.x), Math.round(c.y), Math.round(c.a * 100) / 100);
+        this.stepN++;
       }
       this.updateProps();
       this.updateTrail();
@@ -866,6 +873,7 @@ window.RIDER = window.RIDER || {};
       this.drawPickups(ctx, view, t);
       this.drawParticles(ctx);
       this.drawTrail(ctx);
+      this.drawGhost(ctx, alpha);
       this.drawCar(ctx);
       this.drawLoops(ctx, view, false);
       this.drawFloats(ctx);
@@ -1253,6 +1261,29 @@ window.RIDER = window.RIDER || {};
       for (let i = 1; i < n; i++) ctx.lineTo(left[i].x, left[i].y);
       for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
       ctx.closePath(); ctx.globalAlpha = 0.6; ctx.fillStyle = grad; ctx.fill();
+      ctx.restore();
+    },
+
+    // pose of the ghost at the current step (null when it has no frames left)
+    ghostPose(alpha) {
+      const g = this.ghost; if (!g || !g.length) return null;
+      const f = (this.stepN - 2 + (alpha == null ? 1 : alpha)) / GHOST_EVERY, i = Math.floor(f), k = f - i;
+      const n = g.length / 3; if (i < 0 || i >= n - 1) return i >= n - 1 ? { x: g[(n - 1) * 3], y: g[(n - 1) * 3 + 1], a: g[(n - 1) * 3 + 2], end: true } : null;
+      const j = i * 3;
+      return { x: g[j] + (g[j + 3] - g[j]) * k, y: g[j + 1] + (g[j + 4] - g[j + 1]) * k, a: g[j + 2] + norm(g[j + 5] - g[j + 2]) * k };
+    },
+    ghostGap() { const p = this.ghostPose(1); return p && this.car ? (this.car.x - p.x) / PXM : null; },
+    drawGhost(ctx, alpha) {
+      const p = this.ghostPose(alpha); if (!p || this.attract) return;
+      if (p.x < this.view.x0 - 80 || p.x > this.view.x1 + 80) return;
+      ctx.save();
+      ctx.globalAlpha = p.end ? 0.18 : 0.34;
+      ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      this.drawBikeShape(ctx, this.bikeDef(), null);
+      ctx.rotate(-p.a);
+      ctx.globalAlpha = p.end ? 0.35 : 0.8;
+      ctx.fillStyle = '#ffffff'; ctx.font = '700 9px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(p.end ? 'BEST ENDED HERE' : 'BEST', 0, -30);
       ctx.restore();
     },
 

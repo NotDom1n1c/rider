@@ -149,6 +149,12 @@ window.RIDER = window.RIDER || {};
       playBtn.addEventListener('click', () => { R.Audio.click(); this.startGame('endless'); });
       sc.appendChild(playBtn);
 
+      // daily track: the same seed for everyone today, race the ghost of your own best attempt
+      const dt = this.dailyTrack();
+      const dBtn = el('button', 'daily-track', `${ICON.flag}<span class="dt-t">DAILY TRACK<small>${dt.label}</small></span><span class="dt-b">${dt.best ? Math.floor(dt.best) + ' m' : 'no run yet'}</span>`);
+      dBtn.addEventListener('click', () => { R.Audio.click(); this.startDaily(); });
+      sc.appendChild(dBtn);
+
       const grid = el('div', 'menu-grid');
       const items = [
         ['garage', ICON.bike, 'Garage'],
@@ -177,8 +183,33 @@ window.RIDER = window.RIDER || {};
       R.Game.renderBikePreview(ctx, bd, canvas.width / 2, canvas.height / 2 + 6, scale || 2.4);
     },
 
+    // ------------- daily track -------------
+    dayKey() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
+    dailyTrack() {
+      const key = this.dayKey();
+      let seed = 2166136261; for (const ch of 'driver-daily-' + key) { seed ^= ch.charCodeAt(0); seed = Math.imul(seed, 16777619); }
+      let g = null; try { g = JSON.parse(localStorage.getItem('rider_daily_v1') || 'null'); } catch (e) {}
+      if (!g || g.day !== key) g = { day: key, best: 0, tries: 0, ghost: null };
+      const [y, m, d] = key.split('-');
+      return { key, seed: seed >>> 0, label: d + '.' + m + '.' + y, best: g.best, tries: g.tries, ghost: g.ghost, rec: g };
+    },
+    startDaily() {
+      const dt = this.dailyTrack();
+      this.startGame('daily', { seed: dt.seed, ghost: dt.ghost });
+    },
+    saveDaily(run) {
+      const dt = this.dailyTrack(), g = dt.rec;
+      g.tries++;
+      const better = run.distance > g.best;
+      if (better) { g.best = run.distance; g.ghost = R.Game.rec.slice(); }
+      try { localStorage.setItem('rider_daily_v1', JSON.stringify(g)); }
+      catch (e) { g.ghost = null; try { localStorage.setItem('rider_daily_v1', JSON.stringify(g)); } catch (_) {} }
+      return { better, dt, g };
+    },
+
     // ------------- start / play -------------
     startGame(mode, opts) {
+      if (mode === 'daily') { const dt = this.dailyTrack(); opts = { seed: dt.seed, ghost: dt.ghost }; } // retry = newest best ghost
       this.paused = false;
       this.activeMode = mode;
       this.activeOpts = opts || {};
@@ -196,6 +227,10 @@ window.RIDER = window.RIDER || {};
         sub = `${this.activeOpts.level.label} — ${Math.min(cur, g.target)}/${g.target}` + (run.goalDone ? ' ✓' : '');
       } else {
         sub = `${Math.floor(run.distance)} m` + (run.flips ? ` · ${run.flips} flips` : '');
+        if (this.activeMode === 'daily') {
+          const gap = R.Game.ghostGap();
+          if (gap != null) sub += ` · ${gap >= 0 ? '+' : ''}${Math.round(gap)} m vs best`;
+        }
       }
       $('#hud-sub').textContent = sub;
     },
@@ -235,10 +270,16 @@ window.RIDER = window.RIDER || {};
           levelResult = `<div class="lvl-res fail">Goal not reached<br><small>${lv.label}</small></div>`;
         }
       }
-      const canRevive = s.revivesUsed < 99 && this.activeMode !== 'level';
+      let dailyResult = '';
+      if (this.activeMode === 'daily') {
+        const r = this.saveDaily(run);
+        dailyResult = `<div class="lvl-res ${r.better ? 'win' : ''}">Daily Track ${r.dt.label} · try ${r.g.tries}<br><small>${r.better ? 'New best today: ' + Math.floor(run.distance) + ' m, your ghost is saved' : 'Best today: ' + Math.floor(r.g.best) + ' m'}</small></div>
+          <button class="mbtn" id="m-share">${ICON.flag} Copy result</button>`;
+      }
+      const canRevive = s.revivesUsed < 99 && this.activeMode !== 'level' && this.activeMode !== 'daily';
       this.modal(`
         <h2 class="go-title">${run.goalDone && this.activeMode === 'level' ? 'Victory' : 'Game Over'}</h2>
-        ${levelResult}
+        ${levelResult}${dailyResult}
         <div class="go-score">
           <div class="go-main">${run.score}</div>
           <div class="go-label">score</div>
@@ -257,6 +298,11 @@ window.RIDER = window.RIDER || {};
         </div>`, true);
       $('#m-retry').onclick = () => { this.closeModal(); this.startGame(this.activeMode, this.activeOpts); };
       $('#m-ghome').onclick = () => { this.closeModal(); this.show('menu'); };
+      if ($('#m-share')) $('#m-share').onclick = () => {
+        const dt = this.dailyTrack();
+        const txt = `DRIVER Daily Track ${dt.label}: ${Math.floor(run.distance)} m (best ${Math.floor(dt.best)} m, ${dt.tries} tries)`;
+        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { $('#m-share').textContent = 'Copied'; }, () => { $('#m-share').textContent = txt; });
+      };
       if (canRevive) $('#m-revive').onclick = () => this.watchAd('revive', () => {
         s.revivesUsed++; R.Store.save(); this.closeModal();
         this.show('play'); R.Audio.startMusic(); R.Game.revive();
