@@ -81,15 +81,15 @@ window.RIDER = window.RIDER || {};
       if (run.landStreak > s.bestLandStreak) s.bestLandStreak = run.landStreak;
       if (run.maxCombo > s.bestFlipCombo) s.bestFlipCombo = run.maxCombo;
       s.hugeJumps += run.hugeJumps;
-      // leaderboard (local + fake global handled in ui)
-      this.addToLeaderboard('You', run.score);
+      // leaderboard (your own runs only)
+      this.addToLeaderboard(run);
       this.save();
       R.checkSecretUnlocks && R.checkSecretUnlocks();
       return rec;
     },
 
-    addToLeaderboard(name, score) {
-      save.leaderboard.push({ name, score });
+    addToLeaderboard(run) {
+      save.leaderboard.push({ score: run.score, dist: run.distance, date: Date.now() });
       save.leaderboard.sort((a, b) => b.score - a.score);
       save.leaderboard = save.leaderboard.slice(0, 10);
     },

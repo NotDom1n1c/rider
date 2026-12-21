@@ -161,7 +161,7 @@ window.RIDER = window.RIDER || {};
         ['levels', ICON.flag, 'Levels'],
         ['store', ICON.cart, 'Store'],
         ['challenges', ICON.check, 'Challenges'],
-        ['leaderboard', ICON.trophy, 'Ranks'],
+        ['leaderboard', ICON.trophy, 'Best runs'],
         ['daily', ICON.gift, 'Daily']
       ];
       items.forEach(([go, ic, label]) => {
@@ -291,7 +291,7 @@ window.RIDER = window.RIDER || {};
           <div><b>${s.stats.bestScore}</b><span>best</span></div>
         </div>
         ${rec.score ? '<div class="new-record">NEW BEST!</div>' : ''}
-        ${canRevive ? `<button class="mbtn revive" id="m-revive"><span class="ad-badge">AD</span> Revive & continue</button>` : ''}
+        ${canRevive ? `<button class="mbtn revive" id="m-revive">Revive & continue</button>` : ''}
         <div class="modal-btns">
           <button class="mbtn primary big-retry" id="m-retry">${ICON.retry}</button>
           <button class="mbtn" id="m-ghome">${ICON.home}</button>
@@ -303,34 +303,10 @@ window.RIDER = window.RIDER || {};
         const txt = `DRIVER Daily Track ${dt.label}: ${Math.floor(run.distance)} m (best ${Math.floor(dt.best)} m, ${dt.tries} tries)`;
         (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { $('#m-share').textContent = 'Copied'; }, () => { $('#m-share').textContent = txt; });
       };
-      if (canRevive) $('#m-revive').onclick = () => this.watchAd('revive', () => {
-        s.revivesUsed++; R.Store.save(); this.closeModal();
+      if (canRevive) $('#m-revive').onclick = () => {
+        R.Audio.reward(); s.revivesUsed++; R.Store.save(); this.closeModal();
         this.show('play'); R.Audio.startMusic(); R.Game.revive();
-      });
-    },
-
-    // simulated rewarded ad
-    watchAd(kind, cb) {
-      R.Audio.click();
-      const ov = el('div', 'ad-overlay');
-      ov.innerHTML = `<div class="ad-box">
-        <div class="ad-top">Advertisement</div>
-        <div class="ad-fake">
-          <div class="ad-anim"></div>
-          <p>Your reward is on the way…</p>
-        </div>
-        <div class="ad-count" id="ad-count">Skip in 4</div>
-      </div>`;
-      document.body.appendChild(ov);
-      let t = 4;
-      const iv = setInterval(() => {
-        t--;
-        if (t <= 0) {
-          clearInterval(iv);
-          const c = $('#ad-count'); c.textContent = 'Claim reward ✓'; c.classList.add('ready');
-          c.onclick = () => { ov.remove(); R.Audio.reward(); cb(); };
-        } else $('#ad-count').textContent = 'Skip in ' + t;
-      }, 1000);
+      };
     },
 
     // ------------- GARAGE -------------
@@ -525,16 +501,14 @@ window.RIDER = window.RIDER || {};
       const s = R.Store.get();
       const sc = $('[data-screen="leaderboard"]');
       sc.innerHTML = '';
-      sc.appendChild(this.header('Leaderboard', ICON.trophy));
-      // build a plausible global board mixing fake players + your best
-      const fake = ['NeonKing', 'FlipLord', 'xX_Rider_Xx', 'GhostRider', 'ProStunt', 'MoonJumper', 'V0LT', 'Skyline', 'NitroNina', 'AceHigh', 'ZeroG', 'DriftKid'];
-      const board = fake.map((n, i) => ({ name: n, score: 900 - i * 60 + (i % 3) * 25 }));
-      board.push({ name: 'You', score: s.stats.bestScore, me: true });
-      board.sort((a, b) => b.score - a.score);
+      sc.appendChild(this.header('Your best runs', ICON.trophy));
+      // your own ten best runs, nothing invented
+      const board = s.leaderboard.filter(r => r.score > 0);
+      if (!board.length) { sc.appendChild(el('div', 'lb-empty', 'No runs yet. Drive once and your best ten show up here.')); return; }
       const list = el('div', 'lb-list');
       board.forEach((r, i) => {
-        const row = el('div', 'lb-row' + (r.me ? ' me' : ''));
-        row.innerHTML = `<span class="lb-rank">${i + 1}</span><span class="lb-name">${r.name}</span><span class="lb-score">${r.score}</span>`;
+        const row = el('div', 'lb-row' + (i === 0 ? ' me' : ''));
+        row.innerHTML = `<span class="lb-rank">${i + 1}</span><span class="lb-name">${r.dist ? Math.floor(r.dist) + " m" : "Run"}${r.date ? ` <small>${new Date(r.date).toLocaleDateString()}</small>` : ""}</span><span class="lb-score">${r.score}</span>`;
         list.appendChild(row);
       });
       sc.appendChild(list);
