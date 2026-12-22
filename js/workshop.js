@@ -106,7 +106,7 @@
       if (this.camX == null) { this.camX = tx; this.camY = y; this.camZ = z; } const now = performance.now(), k = 1 - Math.exp(-Math.min(.1, (now - (this.last || now)) / 1000) * 5); this.last = now; this.camX += (tx - this.camX) * k; this.camY += (y - this.camY) * k; this.camZ += (z - this.camZ) * k;
       const px = (s ? s.xs : 60) - 90, p0 = this.W.groundY(px), pa = this.W.groundY(px - 14), pb = this.W.groundY(px + 14), pose = { x: px, y: (p0 || 0) - 20, a: Math.atan2((pb || 0) - (pa || 0), 28) }, c = this.car || (this.car = G.makeCar(G.bikeDef(), this.phys(G), 0)); c.vx = c.vy = 0; c.x = pose.x; c.y = pose.y;
       if (!this.hold || now - this.hold > 0) for (const o of this.W.dyn) if (o.kind === 'crusher') o.step(1 / 60);
-      G.v3.draw({ W: this.W, c, pose, cam: { x: this.camX, y: this.camY + G.H * (port ? .1 : .13) / this.camZ, z: this.camZ }, t: now / 1000 % 1000, view: { yaw: -.3 + Math.sin(now / 4000) * .05, pitch: .3, zoom: 1, noBlur: true }, trail: [] });
+      G.v3.draw({ W: this.W, c, pose, cam: { x: this.camX, y: this.camY + G.H * (port ? .1 : .13) / this.camZ, z: this.camZ }, t: now / 1000 % 1000, view: { yaw: -.3 + Math.sin(now / 4000) * .05, pitch: .3, zoom: 1, noBlur: true, clear: true }, trail: [] });
       const x = G.ctx; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, G.canvas.width, G.canvas.height);
     },
 
