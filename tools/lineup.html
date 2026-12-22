@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>DRIVER car lineup</title><style>body{margin:0;background:#59616d}canvas{display:block}</style>
+<!-- dev page: all eight cars side by side. ?i=2 one car big, ?a=0.6 angle, ?broken=1 parts taken off -->
+<script src="../js/data.js"></script><script src="../js/cars.js"></script>
+<script type="module">
+import * as T from '../js/three/lib/three.module.js'; import { buildCar, poseWheels } from '../js/three/car.js'; import { makeEnv } from '../js/three/env.js';
+const q = new URLSearchParams(location.search), R = window.RIDER, r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(1.5); r.setSize(innerWidth, innerHeight); r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; document.body.append(r.domElement);
+const s = new T.Scene(); s.background = new T.Color('#69727f'); s.environment = makeEnv(r, '#8fb4d8', '#e8dcc8', '#4a4540', '#fff1d6', 1);
+const sun = new T.DirectionalLight('#fff0d8', 2.6); sun.position.set(-60, 120, 90); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -180, right: 180, top: 120, bottom: -120, far: 400 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .4; s.add(sun);
+const fl = new T.Mesh(new T.PlaneGeometry(900, 900), new T.MeshStandardMaterial({ color: '#7d848e', roughness: .8 })); fl.rotation.x = -Math.PI / 2; fl.position.y = -21; fl.receiveShadow = true; s.add(fl);
+const one = q.get('i'), keys = Object.keys(R.CAR_MODELS), list = one != null ? [keys[+one]] : keys, a = +(q.get('a') || -.6);
+list.forEach((k, i) => { const bd = R.BIKES.find(b => b.model === k && (k !== 'rider' || b.id === 'bike0')), md = R.CAR_MODELS[k], c = buildCar(bd, md); poseWheels(c, null, md.r); const col = i % 4, row = Math.floor(i / 4); if (one == null) c.position.set((col - 1.5) * 74, 0, (row - .5) * 74); c.rotation.y = a; if (q.get('broken')) for (const n in c.parts) c.parts[n].visible = false; s.add(c); });
+const cam = new T.PerspectiveCamera(one != null ? 22 : 28, innerWidth / innerHeight, 1, 2000); cam.position.set(0, one != null ? 48 : 150, one != null ? 200 : 380); cam.lookAt(0, one != null ? -8 : -20, 0); r.render(s, cam); document.title = 'ready ' + r.info.render.triangles + ' tris ' + r.info.render.calls;
+</script>

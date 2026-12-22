@@ -12,6 +12,8 @@ window.RIDER = window.RIDER || {};
   function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : '' + n; }
 
   const ICON = {
+    wrench: '<svg viewBox="0 0 24 24" class="ic"><path d="M2 17c4 0 4-9 8-9 3 0 3 6 6 6 2 0 3-2 6-2M6 21h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" class="ic"><path d="M3 7h11v10H3zM14 10l6-3v10l-6-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
     coin: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12h6M12 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     gem: '<svg viewBox="0 0 24 24" class="ic"><path d="M6 3h12l3 6-9 12L3 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 9h18M9 3l-1.5 6M15 3l1.5 6M12 21l-4.5-12M12 21l4.5-12" stroke="currentColor" stroke-width="1.4"/></svg>',
     gear: '<svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -48,10 +50,13 @@ window.RIDER = window.RIDER || {};
       $('#hud').classList.toggle('active', playing);
       $('#tap-layer').classList.toggle('active', playing);
       // keep a live attract-mode scene running behind the menus
-      if (name !== 'play' && (!R.Game.attract || !R.Game.running)) {
+      if (name !== 'workshop' && R.Game.editor) { R.Game.editor = null; R.Game.running = false; }
+      if (R.Game.replay) { R.Game.replay.end(); this.bar(null); }
+      if (name !== 'play' && name !== 'workshop' && (!R.Game.attract || !R.Game.running)) {
         R.Game.start('menu', {}); R.Game.setHold(false);
       }
       if (name === 'menu') this.renderMenu();
+      if (name === 'workshop') R.Workshop.render();
       if (name === 'garage') this.renderGarage();
       if (name === 'store') this.renderStore();
       if (name === 'challenges') this.renderChallenges();
@@ -74,6 +79,8 @@ window.RIDER = window.RIDER || {};
         <div class="screen" data-screen="challenges"></div>
         <div class="screen" data-screen="levels"></div>
         <div class="screen" data-screen="leaderboard"></div>
+        <div class="screen" data-screen="workshop"></div>
+        <div class="rp-bar" id="rp-bar"></div>
         <div class="modal-wrap" id="modal-wrap"></div>
       `;
       // input
@@ -164,10 +171,12 @@ window.RIDER = window.RIDER || {};
         ['leaderboard', ICON.trophy, 'Best runs'],
         ['daily', ICON.gift, 'Daily']
       ];
+      if (R.Game.v3) items.splice(1, 0, ['workshop', ICON.wrench, 'Build a track']);
       items.forEach(([go, ic, label]) => {
         const b = el('button', 'menu-tile', `${ic}<span>${label}</span>`);
+        if (go === 'workshop') { b.classList.add('wide'); b.innerHTML = `<svg viewBox="0 0 120 34"><path d="M2 26h20c8 0 10-12 18-12M52 24c8 0 8 4 16 4h6"/><circle cx="80" cy="17" r="11"/><path d="M74 28h16c10 0 12-14 20-14h8"/></svg><span>${label}</span>`; }
         if (go === 'daily' && this.dailyAvailable()) b.classList.add('badge');
-        b.addEventListener('click', () => { R.Audio.click(); go === 'daily' ? this.openDaily() : this.show(go); });
+        b.addEventListener('click', () => { R.Audio.click(); go === 'daily' ? this.openDaily() : go === 'workshop' ? R.Workshop.open() : this.show(go); });
         grid.appendChild(b);
       });
       sc.appendChild(grid);
@@ -180,6 +189,11 @@ window.RIDER = window.RIDER || {};
     drawPreviewInto(canvas, bd, scale) {
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (R.Game.v3) {                       // the real 3D car, photographed once and kept
+        const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
+        if (bd.secret && bd.color === '#33384a') ctx.filter = 'brightness(.8)';
+        const t = R.Game.v3.thumb(bd, w, h); canvas.width = t.width; canvas.height = t.height; ctx.drawImage(t, 0, 0); return;
+      }
       R.Game.renderBikePreview(ctx, bd, canvas.width / 2, canvas.height / 2 + 6, scale || 2.4);
     },
 
@@ -221,7 +235,11 @@ window.RIDER = window.RIDER || {};
     updateHUD(run) {
       $('#hud-score').textContent = run.score;
       let sub = '';
-      if (this.activeMode === 'level' && this.activeOpts.level) {
+      if (this.activeMode === 'track') {
+        const t = this.activeOpts.t;
+        $('#hud-score').textContent = Math.floor(run.time || 0);
+        sub = (t.name || 'Track') + (t.beat ? ` · beat ${R.Workshop.fmt(t.beat)} s` : t.best ? ` · best ${R.Workshop.fmt(t.best)} s` : '');
+      } else if (this.activeMode === 'level' && this.activeOpts.level) {
         const g = this.activeOpts.level.goal;
         let cur = g.type === 'distance' ? Math.floor(run.distance) : g.type === 'flips' ? run.flips : run.coins;
         sub = `${this.activeOpts.level.label} — ${Math.min(cur, g.target)}/${g.target}` + (run.goalDone ? ' ✓' : '');
@@ -252,8 +270,38 @@ window.RIDER = window.RIDER || {};
     },
 
     // ------------- GAME OVER -------------
+    // buttons under a running replay
+    bar(html) { const b = $('#rp-bar'); b.innerHTML = html || ''; b.classList.toggle('active', !!html); return b; },
+    replayBtn() { const c = R.Replay && R.Game.v3 && R.Replay.clip(); return c ? `<button class="mbtn film" id="m-film">${ICON.cam}<span>${c.score ? 'Watch your best stunt' : 'Watch the crash'}<small>${c.name}</small></span></button>` : ''; },
+    bindReplay() {
+      const b = $('#m-film'); if (!b) return;
+      b.onclick = () => {
+        R.Audio.click(); const w = $('#modal-wrap'); w.classList.remove('active'); $('#hud').classList.remove('active'); $('#tap-layer').classList.remove('active');
+        const p = R.Replay.play(R.Game, R.Replay.clip());
+        const bar = this.bar(`<button class="mbtn" id="rp-back">Back</button><button class="mbtn" id="rp-save">${ICON.cam}<span>Save as video</span></button>`);
+        const close = () => { p.end(); this.bar(null); w.classList.add('active'); };
+        $('#rp-back', bar).onclick = () => { R.Audio.click(); close(); };
+        const sv = $('#rp-save', bar), lab = $('span', sv);
+        sv.onclick = () => { sv.disabled = true; lab.textContent = 'Filming all three cameras'; p.save((blob, ext) => { sv.disabled = false; if (!blob) { lab.textContent = 'This browser cannot record'; return; } lab.textContent = 'Saved'; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'driver-' + R.Replay.clip().name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.' + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }); };
+      };
+    },
+
+    trackEnd(run) {
+      const r = R.Workshop.result(run), mine = r.t;
+      this.modal(`${r.html}${this.replayBtn()}
+        ${r.done ? `<button class="mbtn" id="m-link">${ICON.flag}<span>Send as challenge</span></button>` : ''}
+        <div class="modal-btns"><button class="mbtn" id="m-edit">Edit</button><button class="mbtn primary big-retry" id="m-retry" aria-label="Again">${ICON.retry}</button><button class="mbtn" id="m-ghome" aria-label="Menu">${ICON.home}</button></div>`, true);
+      this.bindReplay();
+      $('#m-retry').onclick = () => { this.closeModal(); this.startGame(this.activeMode, this.activeOpts); };
+      $('#m-ghome').onclick = () => { this.closeModal(); this.show('menu'); };
+      $('#m-edit').onclick = () => { this.closeModal(); R.Workshop.open(mine); };
+      if ($('#m-link')) $('#m-link').onclick = () => { const l = $('#m-link span'); navigator.clipboard.writeText(R.Workshop.url(mine)).then(() => { l.textContent = 'Link copied, time included'; }, () => { l.textContent = R.Workshop.url(mine); }); };
+    },
+
     onGameEnd(run) {
       R.Audio.stopMusic();
+      if (R.Replay) R.Replay.flush(R.Game);
+      if (this.activeMode === 'track') return this.trackEnd(run);
       const rec = R.Store.recordRun(run);
       const s = R.Store.get();
       let levelResult = '';
@@ -291,11 +339,13 @@ window.RIDER = window.RIDER || {};
           <div><b>${s.stats.bestScore}</b><span>best</span></div>
         </div>
         ${rec.score ? '<div class="new-record">NEW BEST!</div>' : ''}
+        ${this.replayBtn()}
         ${canRevive ? `<button class="mbtn revive" id="m-revive">Revive & continue</button>` : ''}
         <div class="modal-btns">
           <button class="mbtn primary big-retry" id="m-retry">${ICON.retry}</button>
           <button class="mbtn" id="m-ghome">${ICON.home}</button>
         </div>`, true);
+      this.bindReplay();
       $('#m-retry').onclick = () => { this.closeModal(); this.startGame(this.activeMode, this.activeOpts); };
       $('#m-ghome').onclick = () => { this.closeModal(); this.show('menu'); };
       if ($('#m-share')) $('#m-share').onclick = () => {

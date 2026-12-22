@@ -37,6 +37,8 @@ window.RIDER = window.RIDER || {};
     return best ? { t: bt, seg: best } : null;
   }
 
+  const name0 = L => (L.flips === 1 ? '' : L.flips === 2 ? 'DOUBLE ' : L.flips === 3 ? 'TRIPLE ' : L.flips + 'x ') + (L.back ? 'BACKFLIP' : 'FRONTFLIP');
+  const zone0 = W => W.zone.id;
   const Game = {
     canvas: null, ctx: null, W: 0, H: 0, dpr: 1,
     raf: null, running: false, mode: 'endless', attract: false,
@@ -49,6 +51,8 @@ window.RIDER = window.RIDER || {};
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.resize();
+      // 3D picture on its own canvas below this one. No WebGL (or it failed to load): the 2D drawing below still works
+      try { this.v3 = R.View3D && !/[?&]2d\b/.test(location.search) && R.View3D.init(this) ? R.View3D : null; } catch (e) { console.warn('3D view off:', e); this.v3 = null; }
       window.addEventListener('resize', () => this.resize());
     },
 
@@ -57,6 +61,7 @@ window.RIDER = window.RIDER || {};
       this.dpr = Math.min(window.devicePixelRatio || 1, 2, this.dprCap || 2);
       this.W = c.clientWidth || 800; this.H = c.clientHeight || 600;
       c.width = Math.round(this.W * this.dpr); c.height = Math.round(this.H * this.dpr);
+      if (this.v3) this.v3.resize();
     },
 
     theme() {
@@ -89,7 +94,8 @@ window.RIDER = window.RIDER || {};
       };
       this.world = new R.World({
         seed: this.level ? this.level.seed : (this.opts.seed != null ? this.opts.seed : (Math.random() * 1e9 | 0)),
-        baseY: 0, difficulty: this.level ? this.level.difficulty : 1.0, phys
+        baseY: 0, difficulty: this.level ? this.level.difficulty : 1.0, phys,
+        track: this.opts.track ? this.opts.track.map(p => ({ ...p })) : null
       });
       this.car = this.makeCar(bd, phys, 0);
       this.cam = { x: this.car.x + 160, y: this.car.y - 40, z: this.baseZoom() };
@@ -106,7 +112,9 @@ window.RIDER = window.RIDER || {};
       this._finishing = false;
       this.startCountdown = 150;
       this.zoneToast = null; this._lastZone = -1;
-      this.running = true;
+      this.running = true; this.replay = null;
+      if (R.Replay) R.Replay.start(this);
+      if (this.v3) this.v3.reset();
       this._acc = 0; this._last = null;
       R.Audio.startEngine();
       if (!this.raf) this.loop();
@@ -144,7 +152,7 @@ window.RIDER = window.RIDER || {};
       const dt = this._last == null ? STEP * 1000 : Math.min(250, now - this._last);
       this._last = now;
       if (this.running) {
-        this._acc = (this._acc || 0) + dt;
+        this._acc = (this._acc || 0) + dt * this.timeScale();
         let n = 0;
         while (this._acc >= STEP * 1000 && n < MAX_STEPS) { this.update(); this._acc -= STEP * 1000; n++; }
         if (n === MAX_STEPS) this._acc = 0;
@@ -152,13 +160,22 @@ window.RIDER = window.RIDER || {};
       // lag guard: if frames stay slow while visible, render at a lower resolution
       if (this.running && document.visibilityState === 'visible' && dt < 100) {
         this._ema = (this._ema || 16.7) * 0.97 + dt * 0.03;
-        if (this._ema > 21 && (this._slow = (this._slow || 0) + 1) > 150 && this.dpr > 1) {
-          this.dprCap = Math.max(1, this.dpr - 0.5); this._slow = 0; this._ema = 16.7; this.resize();
+        if (this._ema > 21 && (this._slow = (this._slow || 0) + 1) > 150) {
+          if (this.v3 && this.v3.quality > 0.55) { this.v3.quality -= 0.15; this._slow = 0; this._ema = 16.7; this.v3.resize(); }
+          else if (this.dpr > 1) { this.dprCap = Math.max(1, this.dpr - 0.5); this._slow = 0; this._ema = 16.7; this.resize(); }
         }
       }
+      if (this.replay) this.replay.tick(dt / 1000);
       const t0 = performance.now();
       this.render(this.running ? this._acc / (STEP * 1000) : 1);
       this.renderMs = (this.renderMs || 0) * 0.95 + (performance.now() - t0) * 0.05;
+    },
+
+    // the world runs slower for a moment when it matters (crash). Only the clock changes, never the physics step
+    timeScale() {
+      if (!this.v3 || !this.car || !this.car.dead || this.car.deadAt == null) return 1;
+      const t = (performance.now() - this.car.deadAt) / 1000;
+      return t < 0.9 ? 0.22 : clamp(0.22 + (t - 0.9) * 1.1, 0.22, 1);
     },
 
     // ============================================================
@@ -170,7 +187,8 @@ window.RIDER = window.RIDER || {};
       if (this.startCountdown > 0) this.startCountdown--;
       if (this.attract) this.attractAI();
       c.prev = { x: c.x, y: c.y, a: c.a };
-      W.generateTo(c.x);
+      W.generateTo(c.x + (this.v3 ? 900 : 0));
+      if (W.finish && !W.finish.gate && !this.v3) { W.finish.gate = true; W.gates.push({ x: W.finish.x, y: W.finish.y, zone: zone0(W), idx: 0, name: 'Finish' }); }
       const zone = W.zoneAt(c.x);
       this.gm = zone.def.g;
       W.step(STEP, c);
@@ -192,6 +210,7 @@ window.RIDER = window.RIDER || {};
         if (this.stepN % GHOST_EVERY === 0 && this.rec.length < 24000) this.rec.push(Math.round(c.x), Math.round(c.y), Math.round(c.a * 100) / 100);
         this.stepN++;
       }
+      if (R.Replay && !this.attract) R.Replay.record(this);
       this.updateProps();
       this.updateTrail();
       this.updateCamera();
@@ -222,6 +241,14 @@ window.RIDER = window.RIDER || {};
       if (this.level && run.goalDone && !this._finishing) {
         this._finishing = true;
         setTimeout(() => { if (this.running && this.onEnd) { this.onEnd(this.run); this.running = false; R.Audio.stopEngine(); } }, 1100);
+      }
+      // hand-built track: clock runs from the start, stops under the finish gate
+      if (this.opts.track && !c.dead && !run.goalDone) {
+        run.time = this.stepN * STEP;
+        if (W.finish && c.x > W.finish.x) {
+          run.goalDone = true; this._finishing = true; this.pop('FINISH', '#ffffff', 1.5); R.Audio.reward();
+          const car = c; setTimeout(() => { if (car === this.car && this.running) { this.running = false; R.Audio.stopEngine(); if (this.onEnd) this.onEnd(this.run); } }, 1300);
+        }
       }
       if (this.onUpdate) this.onUpdate(run);
     },
@@ -459,7 +486,7 @@ window.RIDER = window.RIDER || {};
         const over = (S.phi - Math.PI * 2) * Rc;
         c.rail = null; L.phase = 2;
         c.x = L.cx + over; c.y = L.cy + L.R - c.Gl; c.vx = S.s; c.vy = 0; c.a = 0; c.w = 0;
-        this.run.loops++; this.run.loopPoints += 3; this.pop('LOOP  +3', this.pal().accent, 1.2); R.Audio.flip();
+        this.run.loops++; this.run.loopPoints += 3; this.pop('LOOP  +3', this.pal().accent, 1.2); R.Audio.flip(); if (R.Replay) R.Replay.stunt(2.6, 'LOOP', 1.3);
         return;
       }
       c.x = L.cx + Rc * Math.sin(S.phi); c.y = L.cy + Rc * Math.cos(S.phi);
@@ -506,11 +533,13 @@ window.RIDER = window.RIDER || {};
         if (off > 1.05 || L.hull && off > 0.7) { this.pop('SLOPPY', '#ffb86b', 0.9); run.landStreak = 0; return; }
         const pts = L.flips * 2;
         run.flips += L.flips; run.flipPoints += pts;
+        if (R.Replay) R.Replay.stunt(L.flips * 3 + L.airT, name0(L) + (L.airT > 0.5 ? '  ' + L.airT.toFixed(1) + ' s' : ''), L.airT);
         run.maxCombo = Math.max(run.maxCombo, L.flips);
-        const name = (L.flips === 1 ? '' : L.flips === 2 ? 'DOUBLE ' : L.flips === 3 ? 'TRIPLE ' : L.flips + 'x ') + (L.back ? 'BACKFLIP' : 'FRONTFLIP');
+        const name = name0(L);
         this.pop(name + '  +' + pts, this.pal().accent, 1.25);
         R.Audio.flip();
       }
+      else if (L.airT > 0.7 && R.Replay && off < 1) R.Replay.stunt(L.airT * 1.2, 'JUMP  ' + L.airT.toFixed(1) + ' s', L.airT);
       if (L.airT > 1.25) { run.hugeJumps++; run.trickPoints += 1; this.pop('BIG AIR  +1', '#ffffff', 1); }
       if (off < 0.2 && !L.hull && L.airT > 0.6) {
         run.trickPoints += 1; run.landStreak++;
@@ -584,7 +613,7 @@ window.RIDER = window.RIDER || {};
       // coins & nitro
       for (const k of W.coins) {
         if (!k.got && Math.abs(k.x - c.x) < 30 && Math.abs(k.y - c.y) < 34) {
-          k.got = true; run.coins++; R.Store.addCoins(1); R.Audio.coin();
+          k.got = true; run.coins++; if (!this.opts.track) R.Store.addCoins(1); R.Audio.coin();
           this.addFloat(k.x, k.y, '+1', this.pal().accent);
           this.spawn(k.x, k.y, this.pal().line, 6, 2);
         }
@@ -633,9 +662,10 @@ window.RIDER = window.RIDER || {};
       if (c.dead) return;
       if (this.attract) { this.respawn(); return; }
       c.dead = true; this.run.alive = false; this.run.cause = cause;
+      if (this.v3) { c.deadAt = performance.now(); this.v3.crash(c, cause); }
       this.holding = false; this.braking = false;
       R.Audio.crash(); R.Audio.stopEngine();
-      setTimeout(() => { if (this.onEnd && c === this.car) this.onEnd(this.run); this.running = false; }, 1000);
+      setTimeout(() => { if (this.onEnd && c === this.car) this.onEnd(this.run); this.running = false; }, this.v3 ? 2500 : 1000);
     },
 
     // tumbling wreck after a crash
@@ -668,9 +698,10 @@ window.RIDER = window.RIDER || {};
       const c = this.car, W = this.world;
       c.x = x; c.y = W.groundY(x) - c.Gl;
       c.vx = c.vmax * 0.45; c.vy = 0; c.a = 0; c.w = 0; c.dead = false; c.air = 0; c.landing = null; c.spinAcc = 0;
-      c.upsideT = 0; c.nitro = 0; c.rail = null;
+      c.upsideT = 0; c.nitro = 0; c.rail = null; c.crushed = false;
       c.prev = { x: c.x, y: c.y, a: 0 };
-      this.trail = [];
+      this.trail = []; c.deadAt = null;
+      if (this.v3) this.v3.reset();
     },
     respawn() { this.placeAt(this.safeSpot(this.car.x + 100)); },
     revive() {
@@ -828,7 +859,29 @@ window.RIDER = window.RIDER || {};
     // ============================================================
     //  render
     // ============================================================
+    render3D(alpha) {
+      const cam = this.cam, cp = cam.prev || cam, c = this.car, pp = c.prev || c, ctx = this.ctx;
+      const rc = this.rc = { x: cp.x + (cam.x - cp.x) * alpha, y: cp.y + (cam.y - cp.y) * alpha, z: cp.z + (cam.z - cp.z) * alpha };
+      this._pose = { x: pp.x + (c.x - pp.x) * alpha, y: pp.y + (c.y - pp.y) * alpha, a: pp.a + norm(c.a - pp.a) * alpha };
+      this.v3.draw({ W: this.world, c, pose: this._pose, cam: rc, t: this.time - (1 - alpha) * STEP, shake: this.shake, trail: this.trail, ghost: this.attract ? null : this.ghostPose(alpha), live: true, view: this.view3 });
+      // words stay crisp on the 2D canvas on top
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.save(); ctx.textAlign = 'center'; ctx.font = '700 17px Outfit, sans-serif';
+      for (const f of this.floats) { const q = this.v3.project(f.x, f.y, this.W, this.H); ctx.globalAlpha = clamp(f.life / 40, 0, 1); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(f.text, q.x + 1, q.y + 1); ctx.fillStyle = f.color; ctx.fillText(f.text, q.x, q.y); }
+      const g = this.attract ? null : this.ghostPose(alpha);
+      if (g) { const q = this.v3.project(g.x, g.y - 34, this.W, this.H); ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff'; ctx.font = '700 11px Outfit, sans-serif'; ctx.fillText(g.end ? 'BEST ENDED HERE' : 'BEST', q.x, q.y); }
+      ctx.restore();
+      this.drawOverlay(ctx, this.W, this.H, this.pal());
+    },
+
     render(alpha) {
+      if (this.v3 && this.world) {
+        if (alpha == null) alpha = 1;
+        if (this.replay) return this.replay.draw(this);
+        if (this.editor) return this.editor.draw(this);
+        return this.render3D(alpha);
+      }
       const ctx = this.ctx, W = this.W, Hh = this.H, dpr = this.dpr;
       if (!this.world) { ctx.fillStyle = '#0a0620'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); return; }
       if (alpha == null) alpha = 1;

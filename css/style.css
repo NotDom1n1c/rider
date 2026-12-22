@@ -372,3 +372,61 @@ body { user-select: none; -webkit-user-select: none; touch-action: none; }
 
 .lb-empty { color: var(--muted); text-align: center; padding: 40px 20px; }
 .lb-name small { color: var(--muted); margin-left: 8px; font-weight: 400; }
+
+/* 3D picture sits under the 2D canvas, which then only carries words */
+#gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gl-canvas + #game-canvas { position: absolute; inset: 0; background: transparent; }
+
+/* ---------------- replay ---------------- */
+.mbtn.film { justify-content: flex-start; text-align: left; margin-top: 4px; background: #fff; color: #14101f; }
+.mbtn.film small { display: block; font-weight: 600; font-size: 11px; color: #5b5470; }
+.rp-bar { position: absolute; left: 0; right: 0; bottom: calc(max(8.5vh, 56px) + 16px + var(--safe-b)); z-index: 45; display: none; justify-content: flex-end; gap: 10px; padding: 0 5vw; }
+.rp-bar.active { display: flex; }
+.rp-bar .mbtn { width: auto; background: rgba(10, 8, 20, .82); }
+.rp-bar .mbtn:disabled { color: #cfc9e6; cursor: default; }
+@media (orientation: portrait) { .rp-bar { bottom: calc(6vh + 100px + var(--safe-b)); justify-content: center; } }
+
+/* ---------------- workshop: the track is one line ---------------- */
+.screen[data-screen="workshop"] { padding: 0; max-width: none; pointer-events: none; }
+.ws { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.ws > * { pointer-events: auto; }
+.ws-top { display: flex; align-items: center; gap: 8px; padding: calc(14px + var(--safe-t)) 16px 0; }
+.ws-top input { flex: 0 1 300px; min-width: 0; height: 44px; background: transparent; border: 0; border-bottom: 2px solid rgba(255, 255, 255, .35); color: #fff; font: 700 18px 'Unbounded', sans-serif; padding: 0 4px; outline: none; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); user-select: text; -webkit-user-select: text; }
+.ws-top input:focus { border-color: #fff; }
+.ws-top #ws-open { margin-left: auto; }
+.ws-r { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: rgba(12, 10, 24, .8); color: #fff; display: grid; place-items: center; cursor: pointer; font: 700 12px Outfit, sans-serif; }
+.ws-r .ic { width: 20px; height: 20px; vertical-align: 0; }
+.ws-r:hover { background: #2b2542; } .ws-r.sure { width: auto; border-radius: 12px; padding: 0 12px; background: #c62a48; }
+.ws-share { height: 44px; border: 0; border-radius: 22px; padding: 0 18px; background: rgba(12, 10, 24, .8); color: #fff; font: 600 14px Outfit, sans-serif; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.ws-share:hover { background: #2b2542; }
+.ws-low { background: #0c0a18; padding: 10px 16px calc(12px + var(--safe-b)); }
+.ws-tool { display: flex; align-items: center; gap: 6px; min-height: 44px; max-width: 760px; margin: 0 auto; }
+.ws-tool b { font: 700 15px 'Unbounded', sans-serif; color: var(--c); margin-right: auto; white-space: nowrap; }
+.ws-tool p { color: #cfc9e6; font-size: 15px; margin: auto; }
+.ws-tool .ws-r { background: #231e38; }
+.ws-tool label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #cfc9e6; padding: 0 8px; }
+.ws-tool input { width: 140px; height: 44px; accent-color: #fff; cursor: pointer; }
+.ws-line { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.ws-line canvas { flex: 1; min-width: 0; height: 96px; cursor: pointer; touch-action: none; }
+.ws-go { flex: none; height: 64px; border: 0; padding: 0 24px 0 18px; border-radius: 6px 32px 32px 6px; background: #fff; color: #14101f; font: 800 16px 'Unbounded', sans-serif; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ws-go:active, .ws-parts button:active { transform: translateY(2px); }
+.ws-zones { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; }
+.ws-zones button { flex: none; height: 36px; border: 0; background: none; color: #a8a2c2; font: 600 14px Outfit, sans-serif; border-bottom: 3px solid transparent; cursor: pointer; }
+.ws-zones button.on { color: #fff; border-color: var(--c); }
+.ws-parts { display: flex; gap: 6px; overflow-x: auto; padding-top: 8px; scrollbar-width: none; }
+.ws-parts button { flex: none; border: 0; background: none; color: #dcd7ef; cursor: pointer; font: 500 13px Outfit, sans-serif; padding: 6px 8px; border-radius: 10px; }
+.ws-parts button:hover { background: #1d1830; }
+.ws-parts canvas { width: 104px; height: 40px; display: block; }
+.ws :focus-visible, .rp-bar :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ws-url { font-size: 14px; line-height: 1.5; color: #d8d2ee; text-align: center; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.ws-list { display: grid; gap: 4px; } .ws-list > div { display: flex; align-items: center; gap: 6px; } .ws-list > div > button:first-child { flex: 1; min-height: 48px; text-align: left; border: 0; background: none; color: #fff; cursor: pointer; border-radius: 10px; padding: 4px 10px; font: 600 16px Outfit, sans-serif; } .ws-list > div > button:first-child:hover { background: #261c46; } .ws-list small { display: block; color: #b9b1d8; font-weight: 500; font-size: 13px; }
+@media (max-width: 620px) { .ws-share span { display: none; } .ws-share { width: 44px; padding: 0; justify-content: center; } .ws-tool { flex-wrap: wrap; } .ws-tool label { order: 9; flex: 1 0 100%; padding: 0; } .ws-tool input { flex: 1; } .ws-line canvas { height: 76px; } .ws-go span { display: none; } .ws-go { padding: 0 18px; height: 56px; } }
+.screen[data-screen][data-screen="workshop"]:not([data-screen="menu"]) { background: none; max-width: none; margin: 0; box-shadow: none; }
+.mbtn { font-family: inherit; }
+.menu-tile.wide { grid-column: 1 / -1; order: -1; aspect-ratio: auto; height: 56px; flex-direction: row; gap: 16px; font-size: 15px; }
+.menu-tile.wide svg { width: 120px; height: 34px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+/* one clean colour instead of blended ones */
+.big-play, .mbtn.primary { background: #d936e8; box-shadow: 0 6px 0 #8a1f98; }
+.big-play:active, .mbtn.primary:active { box-shadow: 0 2px 0 #8a1f98; transform: translateY(4px); }
+.mbtn.revive { background: #54ff9f; }
+.logo { background: none; -webkit-text-fill-color: #fff; color: #fff; }

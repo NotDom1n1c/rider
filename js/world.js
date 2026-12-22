@@ -257,13 +257,21 @@ window.RIDER = window.RIDER || {};
     this.x = -700; this.y = this.baseY;
     this.surf = 'asphalt';
     this.newRun(false);
+    this.plan = o.track || null;       // built by hand: [{ z: zone, k: obstacle, s: seed, q: size 0..1 }]
+    this.pi = 0;
+    if (this.plan) this.zoneQueue = [this.plan.length ? this.plan[0].z : 'neon'];
     this.nextZone();
+    if (this.plan) { this.zone.x1 = Infinity; this.run.zone = this.zone.id; }
     this.flat(1150);
     this.decorate(-700, this.x);
   }
   World.PXM = PXM;
 
-  World.prototype.r = function (a, b) { return a + (b - a) * this.rng(); };
+  World.prototype.r = function (a, b) {
+    let t = this.rng();
+    if (this.q != null) t = clamp(this.q * 0.86 + t * 0.14, 0, 0.9999);        // hand-built piece: the size slider decides, the dice only colour it
+    return a + (b - a) * t;
+  };
   World.prototype.ri = function (a, b) { return Math.floor(this.r(a, b + 1)); };
 
   World.prototype.nextZone = function () {
@@ -441,11 +449,46 @@ window.RIDER = window.RIDER || {};
 
   World.prototype.generateTo = function (x) {
     let guard = 0;
+    if (this.plan) { while (this.x < x + 1800 && !this.finish) this.buildPlanned(); return; }
     while (this.x < x + 1800 && guard++ < 40) {
       if (this.x > this.zone.x1) { this.buildGate(); continue; }
       this.runUp();
       this.buildFeature();
     }
+  };
+
+  // next piece of a hand-built track. Every piece has its own dice, so changing one never changes the others
+  World.prototype.buildPlanned = function () {
+    const p = this.plan[this.pi];
+    if (!p) {
+      this.rng = mulberry32(99); this.runUp(420);
+      this.flat(140);
+      this.finish = { x: this.x - 40, y: this.y };
+      this.zone.x1 = this.x;
+      this.flat(2600);
+      this.decorate(this.x - 2600, this.x);
+      return;
+    }
+    this.rng = mulberry32((p.s + 1) * 7919);
+    const xa = this.x;
+    if (p.z !== this.zone.id) {
+      this.zone.x1 = this.x; this.zoneQueue = [p.z];
+      this.buildGate(); this.zone.x1 = Infinity;
+    }
+    this.diff = this.d0;
+    this.runUp(330);
+    p.xs = this.x;                                    // where the obstacle itself starts
+    this.q = p.q;
+    this['f_' + p.k].call(this);
+    this.q = null;
+    p.x0 = xa; p.x1 = this.x;
+    this.pi++;
+  };
+
+  // objects get a fixed number in the order they are built, so a replay can find them again in a rebuilt world
+  World.prototype.number = function () {
+    const N = this.nums || (this.nums = {});
+    for (const k of ['dyn', 'props', 'icicles', 'jets', 'loops', 'coins', 'nitros']) for (const o of this[k]) if (o._n == null) o._n = N[k] = (N[k] || 0) + 1;
   };
 
   World.prototype.buildGate = function () {
